@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { createChart, ColorType, IChartApi } from 'lightweight-charts';
+import { createChart, ColorType, IChartApi, LineStyle } from 'lightweight-charts';
 import { Plus, Trash2, RefreshCw, Newspaper, Activity, Award, ExternalLink } from 'lucide-react';
-import { analyzeStock, calculateEMA, Candle, TradeSignal } from './utils/indicators';
+import { analyzeStock, calculateEMA, calculateVWAP, Candle, TradeSignal } from './utils/indicators';
 import { AnalystRating, fetchAnalystRatings, fetchCandles, fetchCompanyNews, NewsItem } from './services/marketApi';
 
 const DEFAULT_WATCHLIST = ['NVDA', 'AAPL', 'TSLA', 'MSFT', 'AMD', 'SPY'];
@@ -44,9 +44,7 @@ export default function App() {
     setLoading(false);
   };
 
-  useEffect(() => {
-    loadAllData();
-  }, [selectedSymbol, timeframe]);
+  useEffect(() => { loadAllData(); }, [selectedSymbol, timeframe]);
 
   useEffect(() => {
     if (!autoRefresh) return;
@@ -62,7 +60,7 @@ export default function App() {
       layout: { background: { type: ColorType.Solid, color: '#0f172a' }, textColor: '#94a3b8' },
       grid: { vertLines: { color: '#1e293b' }, horzLines: { color: '#1e293b' } },
       width: chartContainerRef.current.clientWidth,
-      height: 360,
+      height: 380,
       timeScale: { timeVisible: true, secondsVisible: false },
     });
 
@@ -71,15 +69,32 @@ export default function App() {
     });
     candleSeries.setData(candles.map((c) => ({ time: c.time as any, open: c.open, high: c.high, low: c.low, close: c.close })));
 
+    const volumeSeries = chart.addHistogramSeries({
+      priceFormat: { type: 'volume' },
+      priceScaleId: '',
+    });
+    volumeSeries.priceScale().applyOptions({ scaleMargins: { top: 0.82, bottom: 0 } });
+    volumeSeries.setData(candles.map((c) => ({
+      time: c.time as any,
+      value: c.volume,
+      color: c.close >= c.open ? 'rgba(16, 185, 129, 0.35)' : 'rgba(239, 68, 68, 0.35)',
+    })));
+
     const closes = candles.map((c) => c.close);
     const ema9Values = calculateEMA(closes, 9);
     const ema21Values = calculateEMA(closes, 21);
+    const ema200Values = calculateEMA(closes, 200);
+    const vwapValues = calculateVWAP(candles);
 
-    const ema9Series = chart.addLineSeries({ color: '#38bdf8', lineWidth: 2, title: 'EMA 9' });
+    const ema9Series = chart.addLineSeries({ color: '#a855f7', lineWidth: 2, title: 'EMA 9' });
     const ema21Series = chart.addLineSeries({ color: '#f59e0b', lineWidth: 2, title: 'EMA 21' });
+    const ema200Series = chart.addLineSeries({ color: '#e2e8f0', lineWidth: 2, title: 'EMA 200' });
+    const vwapSeries = chart.addLineSeries({ color: '#38bdf8', lineWidth: 2, lineStyle: LineStyle.Dashed, title: 'VWAP' });
 
     ema9Series.setData(candles.map((c, i) => ({ time: c.time as any, value: ema9Values[i] })).filter((d) => d.value !== null) as any);
     ema21Series.setData(candles.map((c, i) => ({ time: c.time as any, value: ema21Values[i] })).filter((d) => d.value !== null) as any);
+    ema200Series.setData(candles.map((c, i) => ({ time: c.time as any, value: ema200Values[i] })).filter((d) => d.value !== null) as any);
+    vwapSeries.setData(candles.map((c, i) => ({ time: c.time as any, value: vwapValues[i] })) as any);
 
     chart.timeScale().fitContent();
     chartRef.current = chart;
@@ -90,20 +105,13 @@ export default function App() {
       }
     };
     window.addEventListener('resize', handleResize);
-    return () => {
-      window.removeEventListener('resize', handleResize);
-      chart.remove();
-      chartRef.current = null;
-    };
+    return () => { window.removeEventListener('resize', handleResize); chart.remove(); chartRef.current = null; };
   }, [candles]);
 
   const handleAddSymbol = (e: React.FormEvent) => {
     e.preventDefault();
     const clean = newSymbol.trim().toUpperCase();
-    if (clean && !watchlist.includes(clean)) {
-      setWatchlist([...watchlist, clean]);
-      setSelectedSymbol(clean);
-    }
+    if (clean && !watchlist.includes(clean)) { setWatchlist([...watchlist, clean]); setSelectedSymbol(clean); }
     setNewSymbol('');
   };
 
@@ -127,7 +135,7 @@ export default function App() {
             </div>
             <div>
               <h1 className="text-xl font-bold text-white">Aktsia<span className="text-amber-400">Radar</span></h1>
-              <p className="text-xs text-slate-400">Live EMA 9 / 21 Ristumised & Signaalid</p>
+              <p className="text-xs text-slate-400">VWAP, EMA 9/21/200, MACD & Maht</p>
             </div>
           </div>
 
@@ -184,9 +192,12 @@ export default function App() {
                 </div>
               </div>
 
-              <div className="flex gap-4 text-xs">
-                <span className="text-sky-400 font-medium">● EMA 9: {signal?.ema9.toFixed(2)}</span>
+              <div className="flex flex-wrap gap-3 text-xs">
+                <span className="text-sky-400 font-semibold">-- VWAP: {signal?.vwap.toFixed(2)}</span>
+                <span className="text-purple-400 font-medium">● EMA 9: {signal?.ema9.toFixed(2)}</span>
                 <span className="text-amber-400 font-medium">● EMA 21: {signal?.ema21.toFixed(2)}</span>
+                <span className="text-slate-200 font-medium">● EMA 200: {signal?.ema200.toFixed(2)}</span>
+                <span className="text-slate-400">MACD: {signal?.macdHist.toFixed(3)}</span>
                 <span className="text-slate-400">RSI: {signal?.rsi.toFixed(1)}</span>
               </div>
 
@@ -197,11 +208,11 @@ export default function App() {
               <div className="bg-slate-900 border border-slate-800 rounded-xl p-5 space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-4">
                   <div>
-                    <p className="text-xs text-slate-400 uppercase">Tehniline Signaal</p>
+                    <p className="text-xs text-slate-400 uppercase">Tehniline Signaal (VWAP + EMA + MACD)</p>
                     <h3 className="text-lg font-bold text-white mt-0.5">{signal.crossEvent}</h3>
                   </div>
                   <div className="text-right">
-                    <span className={`text-base font-bold px-3 py-1 rounded-lg border ${signal.action === 'TUGEV OST' ? 'bg-emerald-500/20 text-emerald-400 border-emerald-500/40' : signal.action === 'OSTU SEADISTUS' ? 'bg-sky-500/20 text-sky-300 border-sky-500/40' : signal.action === 'MÜÜGISIGNAAL' ? 'bg-rose-500/20 text-rose-400 border-rose-500/40' : 'bg-slate-800 text-slate-300 border-slate-700'}`}>
+                    <span className={`text-sm font-bold px-3 py-1 rounded-lg border ${signal.action === 'TUGEV OST' ? 'bg-emerald-500/20 text-emerald-400 border-emerald-500/40' : signal.action === 'OSTU SEADISTUS' ? 'bg-sky-500/20 text-sky-300 border-sky-500/40' : signal.action === 'MÜÜGISIGNAAL' ? 'bg-rose-500/20 text-rose-400 border-rose-500/40' : 'bg-amber-500/15 text-amber-300 border-amber-500/30'}`}>
                       {signal.action}
                     </span>
                     <p className="text-xs text-slate-400 mt-1">Skoor: {signal.score} / 100%</p>
@@ -214,7 +225,7 @@ export default function App() {
                     <p className="text-base font-mono font-bold text-white mt-1">${signal.entryPrice.toFixed(2)}</p>
                   </div>
                   <div className="bg-slate-950 p-3 rounded-lg border border-rose-900/40">
-                    <p className="text-xs text-rose-400">Stop-Loss (-1.5%)</p>
+                    <p className="text-xs text-rose-400">Stop-Loss (VWAP / -1.5%)</p>
                     <p className="text-base font-mono font-bold text-rose-400 mt-1">${signal.stopLoss.toFixed(2)}</p>
                   </div>
                   <div className="bg-slate-950 p-3 rounded-lg border border-emerald-900/40">
