@@ -68,6 +68,57 @@ export function calculateRSI(closes: number[], period = 14): number {
   return 100 - 100 / (1 + gains / losses);
 }
 
+// 5 tugevaimat ostuküünla mustrit
+function detectBullishPattern(candles: Candle[]): { name: string; strength: number } | null {
+  if (candles.length < 3) return null;
+  const c0 = candles[candles.length - 1]; // viimane küünal
+  const c1 = candles[candles.length - 2]; // eelmine küünal
+  const c2 = candles[candles.length - 3]; // üle-eelmine küünal
+
+  const body0 = Math.abs(c0.close - c0.open);
+  const range0 = c0.high - c0.low;
+  const lowerWick0 = Math.min(c0.open, c0.close) - c0.low;
+  const upperWick0 = c0.high - Math.max(c0.open, c0.close);
+  const isGreen0 = c0.close > c0.open;
+  const isRed1 = c1.close < c1.open;
+
+  // 1. Bullish Engulfing (Neelav roheline küünal)
+  if (isGreen0 && isRed1 && c0.open <= c1.close && c0.close >= c1.open && body0 > Math.abs(c1.close - c1.open)) {
+    return { name: 'BULLISH ENGULFING (Neelav roheline küünal)', strength: 25 };
+  }
+
+  // 2. Hammer / Pin Bar (Pika alumise sabaga põrkeküünal)
+  if (range0 > 0 && lowerWick0 >= body0 * 2 && upperWick0 <= body0 * 0.4 && c0.close > (c0.low + range0 * 0.65)) {
+    return { name: 'HAMMER / PIN BAR (Pikk alumine saba — ostjad lõid üles)', strength: 25 };
+  }
+
+  // 3. Morning Star (3 küünla põhjapööre)
+  const isRed2 = c2.close < c2.open;
+  const body1 = Math.abs(c1.close - c1.open);
+  const mid2 = (c2.open + c2.close) / 2;
+  if (isRed2 && body1 < Math.abs(c2.close - c2.open) * 0.4 && isGreen0 && c0.close > mid2) {
+    return { name: 'MORNING STAR (3 küünla tõusupööre)', strength: 25 };
+  }
+
+  // 4. Bullish Marubozu (Tugev jõuküünal ilma sabadeta)
+  if (isGreen0 && range0 > 0 && body0 / range0 >= 0.85) {
+    return { name: 'BULLISH MARUBOZU (Tugev ostjate jõuküünal)', strength: 20 };
+  }
+
+  // 5. Three White Soldiers (3 järjestikust tõusvat rohelist küünalt)
+  if (
+    c2.close > c2.open &&
+    c1.close > c1.open &&
+    isGreen0 &&
+    c1.close > c2.close &&
+    c0.close > c1.close
+  ) {
+    return { name: 'THREE WHITE SOLDIERS (3 järjestikust tõusuküünalt)', strength: 20 };
+  }
+
+  return null;
+}
+
 export interface TradeSignal {
   score: number;
   action: 'TUGEV OST' | 'OSTU SEADISTUS' | 'OOTA (ALLA VWAP)' | 'OOTA / NEUTRAALNE' | 'MÜÜGISIGNAAL';
@@ -93,9 +144,12 @@ export function analyzeStock(candles: Candle[]): TradeSignal {
   const vwapArr = calculateVWAP(candles);
   const { histogram: macdHist } = calculateMACD(closes);
 
-  const last = closes.length - 1;
+  const last = candles.length - 1;
   const prev = Math.max(0, last - 1);
-  const price = closes[last];
+  const currCandle = candles[last];
+  const prevCandle = candles[prev];
+
+  const price = currCandle.close;
   const ema9 = ema9Arr[last] || price;
   const ema21 = ema21Arr[last] || price;
   const ema200 = ema200Arr[last] || price;
@@ -103,52 +157,63 @@ export function analyzeStock(candles: Candle[]): TradeSignal {
   const rsi = calculateRSI(closes, 14);
 
   const avgVol = volumes.slice(-21, -1).reduce((a, b) => a + b, 0) / Math.max(1, volumes.slice(-21, -1).length);
-  const highVol = volumes[last] > avgVol;
+  const highVol = currCandle.volume > avgVol;
   const aboveVwap = price >= vwap;
+
+  const greenCandle = currCandle.close > currCandle.open && currCandle.close > prevCandle.close;
+  const pattern = detectBullishPattern(candles);
+  const pullbackTouch = currCandle.low <= ema9 * 1.0015 && currCandle.close > ema9;
 
   let score = 0;
   const reasons: string[] = [];
 
   if (aboveVwap) {
-    score += 30;
-    reasons.push(`Hind ($${price.toFixed(2)}) on ÜLE VWAP-i ($${vwap.toFixed(2)}) — ostjate kontroll`);
-  } else {
-    reasons.push(`HOIATUS: Hind on ALLA VWAP-i ($${vwap.toFixed(2)}) — väldi pikka tehingut`);
-  }
-
-  let crossEvent = 'Puudub värske ristumine';
-  if ((ema9Arr[prev] || price) <= (ema21Arr[prev] || price) && ema9 > ema21) {
-    crossEvent = 'BULLISH CROSS (EMA 9 > 21)';
-    score += 35;
-    reasons.push('VÄRSKE KULDRISTUMINE: EMA 9 ületas just EMA 21!');
-  } else if ((ema9Arr[prev] || price) >= (ema21Arr[prev] || price) && ema9 < ema21) {
-    crossEvent = 'BEARISH CROSS (EMA 9 < 21)';
-    reasons.push('LANGUSRISTUMINE: EMA 9 kukkus alla EMA 21');
-  } else if (ema9 > ema21) {
     score += 25;
-    reasons.push('EMA 9 on ülevalpool EMA 21 (tõusutrend)');
+    reasons.push(`Hind ($${price.toFixed(2)}) on ÜLE VWAP-i ($${vwap.toFixed(2)})`);
+  } else {
+    reasons.push(`STOPP: Hind on ALLA VWAP-i ($${vwap.toFixed(2)}) — ei osta`);
   }
 
-  if (macdHist > 0) {
+  let crossEvent = pattern ? pattern.name : 'Ootan ostuküünla mustrit';
+
+  if ((ema9Arr[prev] || price) <= (ema21Arr[prev] || price) && ema9 > ema21) {
+    crossEvent = pattern ? `KULDRISTUMINE + ${pattern.name}` : 'KULDRISTUMINE (EMA 9 > 21)';
+    score += 25;
+    reasons.push('VÄRSKE RISTUMINE: EMA 9 ületas EMA 21');
+  } else if (pullbackTouch && ema9 > ema21 && (greenCandle || pattern)) {
+    crossEvent = pattern ? `EMA 9 PÕRGE: ${pattern.name}` : 'TAGASITÕMBE PÕRGE (EMA 9)';
+    score += 25;
+    reasons.push('IDEAALNE KOHT: Hind põrkas EMA 9 pealt üles');
+  } else if (ema9 > ema21) {
     score += 15;
-    reasons.push(`MACD histogramm on positiivne (+${macdHist.toFixed(3)})`);
+    reasons.push('EMA 9 on ülevalpool EMA 21');
+  } else {
+    crossEvent = 'LANGUSTREND (EMA 9 < 21)';
+    reasons.push('EMA 9 on allpool EMA 21');
   }
 
-  if (price > ema200) {
-    score += 10;
-    reasons.push(`Hind on üle EMA 200 ($${ema200.toFixed(2)})`);
+  if (pattern) {
+    score += pattern.strength;
+    reasons.push(`KÜÜNLAMUSTER: ${pattern.name}`);
+  } else if (greenCandle) {
+    score += 15;
+    reasons.push('Roheline tõusev küünal sulgus üle eelmise');
+  } else {
+    reasons.push('Puudub tugev roheline kinnitusküünal');
   }
 
-   if (rsi >= 40 && rsi <= 68) {
-    score += 10;
-    reasons.push(`RSI on heas tsoonis (${rsi.toFixed(1)}) — ruumi tõusuks jagub`);
-  } else if (rsi > 68) {
-    reasons.push(`HOIATUS: RSI on üle ostetud (${rsi.toFixed(1)}) — ära osta tipust, oota tagasitõmmet!`);
+  if (rsi >= 40 && rsi <= 65) {
+    score += 15;
+    reasons.push(`RSI (${rsi.toFixed(1)}) on heas tsoonis — ruumi +0.35% liikumiseks`);
+  } else if (rsi > 65) {
+    reasons.push(`HOIATUS: RSI (${rsi.toFixed(1)}) on üle ostetud — oota tagasitõmmet!`);
   }
 
-  if (highVol) {
+  if (macdHist > 0 && highVol) {
     score += 10;
-    reasons.push('Kauplemismaht ületab 20 küünla keskmist');
+    reasons.push('MACD positiivne + tugev kauplemismaht kinnitavad');
+  } else if (macdHist > 0 || highVol) {
+    score += 5;
   }
 
   score = Math.min(100, score);
@@ -156,11 +221,13 @@ export function analyzeStock(candles: Candle[]): TradeSignal {
   let action: TradeSignal['action'] = 'OOTA / NEUTRAALNE';
   if (!aboveVwap && ema9 < ema21) action = 'MÜÜGISIGNAAL';
   else if (!aboveVwap) action = 'OOTA (ALLA VWAP)';
-  else if (rsi > 70) action = 'OOTA / NEUTRAALNE';
-  else if (score >= 80) action = 'TUGEV OST';
-  else if (score >= 60 && ema9 > ema21) action = 'OSTU SEADISTUS';
+  else if (rsi > 65 || (!greenCandle && !pattern)) action = 'OOTA / NEUTRAALNE';
+  else if (score >= 80 && (pattern || greenCandle)) action = 'TUGEV OST';
+  else if (score >= 65 && ema9 > ema21) action = 'OSTU SEADISTUS';
 
-  const idealEntry = rsi > 70 ? Number(ema9.toFixed(2)) : price;
+  const idealEntry = rsi > 65 ? Number(ema9.toFixed(2)) : price;
+  const stopLoss = Number((idealEntry * 0.9975).toFixed(2));
+  const takeProfit = Number((idealEntry * 1.0035).toFixed(2));
 
   return {
     score,
@@ -173,8 +240,8 @@ export function analyzeStock(candles: Candle[]): TradeSignal {
     macdHist,
     rsi,
     entryPrice: idealEntry,
-    stopLoss: Number((Math.min(vwap, idealEntry * 0.985)).toFixed(2)),
-    takeProfit: Number((idealEntry * 1.03).toFixed(2)),
+    stopLoss,
+    takeProfit,
     reasons,
   };
 }
