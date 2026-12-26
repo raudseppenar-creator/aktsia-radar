@@ -219,23 +219,31 @@ export default function App() {
                   </div>
                 </div>
 
-                <div className="grid grid-cols-3 gap-3 text-center">
+                               <div className="grid grid-cols-3 gap-3 text-center">
                   <div className="bg-slate-950 p-3 rounded-lg border border-slate-800">
                     <p className="text-xs text-slate-400">Sisenemine</p>
                     <p className="text-base font-mono font-bold text-white mt-1">${signal.entryPrice.toFixed(2)}</p>
                   </div>
                   <div className="bg-slate-950 p-3 rounded-lg border border-rose-900/40">
-                    <p className="text-xs text-rose-400">Stop-Loss (VWAP / -1.5%)</p>
+                    <p className="text-xs text-rose-400">Stop-Loss (-0.25%)</p>
                     <p className="text-base font-mono font-bold text-rose-400 mt-1">${signal.stopLoss.toFixed(2)}</p>
                   </div>
                   <div className="bg-slate-950 p-3 rounded-lg border border-emerald-900/40">
-                    <p className="text-xs text-emerald-400">Take-Profit (+3%)</p>
+                    <p className="text-xs text-emerald-400">Take-Profit (+0.35%)</p>
                     <p className="text-base font-mono font-bold text-emerald-400 mt-1">${signal.takeProfit.toFixed(2)}</p>
                   </div>
                 </div>
 
-                <ul className="space-y-1 text-xs text-slate-300">
-                  {signal.reasons.map((r, i) => <li key={i}>• {r}</li>)}
+                <ul className="space-y-1.5 text-xs">
+                  {signal.reasons.map((r, i) => {
+                    const isBad = r.includes('HOIATUS') || r.includes('STOPP') || r.includes('allpool') || r.includes('Puudub') || r.includes('LANGUSTREND');
+                    return (
+                      <li key={i} className={`flex items-center gap-2 font-medium ${isBad ? 'text-rose-400' : 'text-emerald-400'}`}>
+                        <span>{isBad ? '✖' : '✔'}</span>
+                        <span>{r}</span>
+                      </li>
+                    );
+                  })}
                 </ul>
               </div>
             )}
