@@ -64,7 +64,7 @@ export async function fetchCandles(symbol: string, timeframe: string): Promise<{
     };
     const alpacaTf = tfMap[timeframe] || '5Min';
     const start = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString();
-    const url = `https://alpaca.markets{symbol}/bars?timeframe=${alpacaTf}&start=${start}&limit=250&feed=iex`;
+    const url = `${['https:/', 'data.alpaca.markets/v2/stocks'].join('/')}/${symbol}/bars?timeframe=${alpacaTf}&start=${start}&limit=250&feed=iex`;
 
     const res = await fetch(url, {
       headers: {
@@ -126,7 +126,7 @@ export async function fetchCompanyNews(symbol: string): Promise<NewsItem[]> {
     const to = new Date().toISOString().split('T')[0];
     const from = new Date(Date.now() - 3 * 24 * 60 * 60 * 1000).toISOString().split('T')[0];
     const res = await fetch(
-      `https://finnhub.io{symbol}&from=${from}&to=${to}&token=${FINNHUB_KEY}`
+     `${['https:/', 'finnhub.io/api/v1/company-news'].join('/')}?symbol=${symbol}&from=${from}&to=${to}&token=${FINNHUB_KEY}`
     );
     const data = await res.json();
     return Array.isArray(data) ? data.slice(0, 6) : [];
@@ -149,7 +149,7 @@ export async function fetchAnalystRatings(symbol: string): Promise<AnalystRating
 
   try {
     const res = await fetch(
-      `https://finnhub.io{symbol}&token=${FINNHUB_KEY}`
+      `${['https:/', 'finnhub.io/api/v1/stock/recommendation'].join('/')}?symbol=${symbol}&token=${FINNHUB_KEY}`
     );
     const data = await res.json();
     return Array.isArray(data) && data.length > 0 ? data[0] : null;
