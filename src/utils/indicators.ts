@@ -139,11 +139,11 @@ export function analyzeStock(candles: Candle[]): TradeSignal {
     reasons.push(`Hind on üle EMA 200 ($${ema200.toFixed(2)})`);
   }
 
-  if (rsi >= 40 && rsi <= 68) {
+   if (rsi >= 40 && rsi <= 68) {
     score += 10;
-    reasons.push(`RSI on heas tsoonis (${rsi.toFixed(1)})`);
+    reasons.push(`RSI on heas tsoonis (${rsi.toFixed(1)}) — ruumi tõusuks jagub`);
   } else if (rsi > 68) {
-    reasons.push(`Ettevaatust: RSI on üle ostetud (${rsi.toFixed(1)})`);
+    reasons.push(`HOIATUS: RSI on üle ostetud (${rsi.toFixed(1)}) — ära osta tipust, oota tagasitõmmet!`);
   }
 
   if (highVol) {
@@ -156,8 +156,11 @@ export function analyzeStock(candles: Candle[]): TradeSignal {
   let action: TradeSignal['action'] = 'OOTA / NEUTRAALNE';
   if (!aboveVwap && ema9 < ema21) action = 'MÜÜGISIGNAAL';
   else if (!aboveVwap) action = 'OOTA (ALLA VWAP)';
+  else if (rsi > 70) action = 'OOTA / NEUTRAALNE';
   else if (score >= 80) action = 'TUGEV OST';
   else if (score >= 60 && ema9 > ema21) action = 'OSTU SEADISTUS';
+
+  const idealEntry = rsi > 70 ? Number(ema9.toFixed(2)) : price;
 
   return {
     score,
@@ -169,9 +172,9 @@ export function analyzeStock(candles: Candle[]): TradeSignal {
     vwap,
     macdHist,
     rsi,
-    entryPrice: price,
-    stopLoss: Number((Math.min(vwap, price * 0.985)).toFixed(2)),
-    takeProfit: Number((price * 1.03).toFixed(2)),
+    entryPrice: idealEntry,
+    stopLoss: Number((Math.min(vwap, idealEntry * 0.985)).toFixed(2)),
+    takeProfit: Number((idealEntry * 1.03).toFixed(2)),
     reasons,
   };
 }
