@@ -157,3 +157,29 @@ export async function fetchAnalystRatings(symbol: string): Promise<AnalystRating
     return null;
   }
 }
+export interface SymbolSearchResult {
+  symbol: string;
+  description: string;
+  type: string;
+}
+
+export async function searchSymbols(query: string): Promise<SymbolSearchResult[]> {
+  if (!FINNHUB_KEY || query.trim().length < 1) return [];
+  try {
+    const res = await fetch(
+      `https://finnhub.io{encodeURIComponent(query.trim())}&token=${FINNHUB_KEY}`
+    );
+    const data = await res.json();
+    if (!Array.isArray(data.result)) return [];
+    return data.result
+      .filter((item: any) => !item.symbol.includes('.'))
+      .slice(0, 6)
+      .map((item: any) => ({
+        symbol: item.symbol,
+        description: item.description,
+        type: item.type,
+      }));
+  } catch {
+    return [];
+  }
+}
