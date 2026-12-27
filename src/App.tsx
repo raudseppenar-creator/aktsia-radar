@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Plus, Trash2, RefreshCw, Newspaper, Activity, Award, ExternalLink } from 'lucide-react';
 import { analyzeStock, Candle, TradeSignal } from './utils/indicators';
 import { AnalystRating, detectNewsSentiment, fetchAnalystRatings, fetchCandles, fetchCompanyNews, NewsItem, searchSymbols, SymbolSearchResult, translateToEstonian } from './services/marketApi';
-import StockChart from './components/StockChart';
+import { StockChart } from './components/StockChart';
 
 const DEFAULT_WATCHLIST = ['NVDA', 'AAPL', 'TSLA', 'MSFT', 'AMD', 'SPY'];
 
