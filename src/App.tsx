@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { createChart, ColorType, IChartApi, LineStyle } from 'lightweight-charts';
 import { Plus, Trash2, RefreshCw, Newspaper, Activity, Award, ExternalLink } from 'lucide-react';
 import { analyzeStock, calculateEMA, calculateVWAP, Candle, TradeSignal } from './utils/indicators';
-import { AnalystRating, fetchAnalystRatings, fetchCandles, fetchCompanyNews, NewsItem } from './services/marketApi';
+import { AnalystRating, fetchAnalystRatings, fetchCandles, fetchCompanyNews, NewsItem, searchSymbols, SymbolSearchResult } from './services/marketApi';
 
 const DEFAULT_WATCHLIST = ['NVDA', 'AAPL', 'TSLA', 'MSFT', 'AMD', 'SPY'];
 
@@ -13,6 +13,18 @@ export default function App() {
   });
   const [selectedSymbol, setSelectedSymbol] = useState<string>('NVDA');
   const [newSymbol, setNewSymbol] = useState<string>('');
+  const [suggestions, setSuggestions] = useState<SymbolSearchResult[]>([]);
+
+useEffect(() => {
+  const timer = setTimeout(async () => {
+    if (newSymbol.trim().length >= 2) {
+      setSuggestions(await searchSymbols(newSymbol));
+    } else {
+      setSuggestions([]);
+    }
+  }, 300);
+  return () => clearTimeout(timer);
+}, [newSymbol]);
   const [timeframe, setTimeframe] = useState<string>('5m');
   const [candles, setCandles] = useState<Candle[]>([]);
   const [signal, setSignal] = useState<TradeSignal | null>(null);
@@ -155,10 +167,32 @@ export default function App() {
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
           <aside className="lg:col-span-3 bg-slate-900 border border-slate-800 rounded-xl p-4 space-y-4">
             <h2 className="text-xs font-semibold uppercase text-slate-400">Jälgimisnimekiri</h2>
+                      <div className="relative">
             <form onSubmit={handleAddSymbol} className="flex gap-2">
               <input type="text" value={newSymbol} onChange={(e) => setNewSymbol(e.target.value)} placeholder="Nt. META, PLTR..." className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-sm" />
               <button type="submit" className="bg-amber-500 text-slate-950 font-bold px-3 py-2 rounded-lg"><Plus className="w-4 h-4" /></button>
             </form>
+            {suggestions.length > 0 && (
+              <div className="absolute z-20 left-0 right-0 mt-1 bg-slate-950 border border-slate-700 rounded-lg shadow-xl overflow-hidden">
+                {suggestions.map((item) => (
+                  <button
+                    key={item.symbol}
+                    type="button"
+                    onClick={() => {
+                      if (!watchlist.includes(item.symbol)) setWatchlist([...watchlist, item.symbol]);
+                      setSelectedSymbol(item.symbol);
+                      setNewSymbol('');
+                      setSuggestions([]);
+                    }}
+                    className="w-full text-left px-3 py-2 text-xs hover:bg-slate-800 flex justify-between items-center border-b border-slate-800/50 last:border-0"
+                  >
+                    <span className="font-bold text-amber-400">{item.symbol}</span>
+                    <span className="text-slate-400 truncate ml-2">{item.description}</span>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
             <div className="space-y-1.5">
               {watchlist.map((sym) => (
                 <div key={sym} onClick={() => setSelectedSymbol(sym)} className={`flex items-center justify-between px-3 py-2.5 rounded-lg cursor-pointer border ${selectedSymbol === sym ? 'bg-amber-500/15 border-amber-500/40 text-white' : 'bg-slate-950/50 border-slate-800 text-slate-300'}`}>
@@ -174,6 +208,11 @@ export default function App() {
           </aside>
 
           <main className="lg:col-span-6 space-y-6">
+                      {!isLive && !loading && (
+            <div className="bg-rose-500/15 border border-rose-500/40 text-rose-300 px-4 py-3 rounded-xl text-xs font-medium">
+              ⚠️ Sümbolit "{selectedSymbol}" ei leitud või reaalajas andmed puuduvad. Kuvatakse näidisandmed!
+            </div>
+          )}
             <div className="bg-slate-900 border border-slate-800 rounded-xl p-4 space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-baseline gap-3">
