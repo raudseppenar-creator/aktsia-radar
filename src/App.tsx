@@ -33,7 +33,7 @@ useEffect(() => {
   const [isLive, setIsLive] = useState<boolean>(false);
   const [loading, setLoading] = useState<boolean>(false);
   const [autoRefresh, setAutoRefresh] = useState<boolean>(true);
-
+  const [countdown, setCountdown] = useState<number>(15);
   useEffect(() => {
     localStorage.setItem('aktsia_watchlist', JSON.stringify(watchlist));
   }, [watchlist]);
@@ -67,7 +67,7 @@ useEffect(() => {
     setRating(ratingRes);
     setLoading(false);
 
-    // Arvutame kõigi jälgimisnimekirja aktsiate tehnilise Top 5 pingerea
+    // Arvutame kõigi jälgimisnimekirja aktsiate tehnilise Top 7 pingerea
     const scanResults = await Promise.all(
       watchlist.map(async (sym) => {
         const res = sym === selectedSymbol ? candleRes : await fetchCandles(sym, timeframe);
@@ -82,11 +82,19 @@ useEffect(() => {
   useEffect(() => { loadAllData(); }, [selectedSymbol, timeframe, watchlist]);
 
   useEffect(() => {
-    if (!autoRefresh) return;
-    const interval = setInterval(() => loadAllData(), 15000);
-    return () => clearInterval(interval);
-  }, [autoRefresh, selectedSymbol, timeframe]);
-
+     useEffect(() => {
+    if (!autoRefresh) { setCountdown(15); return; }
+    const timer = setInterval(() => {
+      setCountdown((prev) => {
+        if (prev <= 1) {
+          loadAllData();
+          return 15;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [autoRefresh, selectedSymbol, timeframe, watchlist]);
   const handleAddSymbol = (e: React.FormEvent) => {
     e.preventDefault();
     const clean = newSymbol.trim().toUpperCase();
@@ -123,7 +131,7 @@ useEffect(() => {
               {isLive ? '● LIVE API' : '● NÄIDISANDMED'}
             </span>
             <button onClick={() => setAutoRefresh(!autoRefresh)} className="px-3 py-1.5 rounded-lg text-xs font-medium border bg-slate-800 text-slate-200 border-slate-700">
-              Auto: {autoRefresh ? '15s' : 'VÄLJAS'}
+                Auto: {autoRefresh ? `15s (${countdown}s)` : 'VÄLJAS'}
             </button>
             <button onClick={loadAllData} disabled={loading} className="p-2 bg-slate-800 hover:bg-slate-700 rounded-lg border border-slate-700">
               <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
