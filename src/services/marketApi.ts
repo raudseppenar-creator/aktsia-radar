@@ -5,6 +5,8 @@ const ALPACA_SECRET = import.meta.env.VITE_ALPACA_SECRET_KEY || '';
 const FINNHUB_KEY = import.meta.env.VITE_FINNHUB_API_KEY || '';
 
 export interface NewsItem {
+    translatedHeadline?: string;
+  sentiment?: 'positive' | 'negative' | 'neutral';
   id: number;
   headline: string;
   source: string;
@@ -181,5 +183,27 @@ export async function searchSymbols(query: string): Promise<SymbolSearchResult[]
       }));
   } catch {
     return [];
+  }
+}
+export function detectNewsSentiment(text: string): 'positive' | 'negative' | 'neutral' {
+  const t = text.toLowerCase();
+  if (/(surge|soar|jump|beat|growth|upgrade|buy|record|profit|rally|gain|bull|outperform|double)/.test(t)) {
+    return 'positive';
+  }
+  if (/(drop|fall|crash|struggle|loss|miss|downgrade|sell|recession|warn|risk|lawsuit|cut|plunge)/.test(t)) {
+    return 'negative';
+  }
+  return 'neutral';
+}
+
+export async function translateToEstonian(text: string): Promise<string> {
+  try {
+    const res = await fetch(
+      `https://translated.net{encodeURIComponent(text)}&langpair=en|et`
+    );
+    const data = await res.json();
+    return data?.responseData?.translatedText || text;
+  } catch {
+    return text;
   }
 }
