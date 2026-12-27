@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { createChart, ColorType, IChartApi, LineStyle } from 'lightweight-charts';
 import { Plus, Trash2, RefreshCw, Newspaper, Activity, Award, ExternalLink } from 'lucide-react';
 import { analyzeStock, calculateEMA, calculateVWAP, Candle, TradeSignal } from './utils/indicators';
-import { AnalystRating, fetchAnalystRatings, fetchCandles, fetchCompanyNews, NewsItem, searchSymbols, SymbolSearchResult } from './services/marketApi';
+import { AnalystRating, detectNewsSentiment, fetchAnalystRatings, fetchCandles, fetchCompanyNews, NewsItem, searchSymbols, SymbolSearchResult, translateToEstonian } from './services/marketApi';
 
 const DEFAULT_WATCHLIST = ['NVDA', 'AAPL', 'TSLA', 'MSFT', 'AMD', 'SPY'];
 
@@ -41,22 +41,48 @@ useEffect(() => {
     localStorage.setItem('aktsia_watchlist', JSON.stringify(watchlist));
   }, [watchlist]);
 
+    const [topPicks, setTopPicks] = useState<{ symbol: string; price: number; signal: TradeSignal }[]>([]);
+
   const loadAllData = async () => {
     setLoading(true);
-    const [candleRes, newsRes, ratingRes] = await Promise.all([
+    const [candleRes, rawNews, ratingRes] = await Promise.all([
       fetchCandles(selectedSymbol, timeframe),
       fetchCompanyNews(selectedSymbol),
       fetchAnalystRatings(selectedSymbol),
     ]);
+
+    const enrichedNews = await Promise.all(
+      rawNews.map(async (item) => ({
+        ...item,
+        sentiment: detectNewsSentiment(item.headline),
+        translatedHeadline: await translateToEstonian(item.headline),
+      }))
+    );
+
+    const posCount = enrichedNews.filter((n) => n.sentiment === 'positive').length;
+    const negCount = enrichedNews.filter((n) => n.sentiment === 'negative').length;
+    const newsBonus = Math.max(-10, Math.min(10, posCount * 4 - negCount * 5));
+
     setCandles(candleRes.candles);
     setIsLive(candleRes.isLive);
-    setSignal(analyzeStock(candleRes.candles));
-    setNews(newsRes);
+    setSignal(analyzeStock(candleRes.candles, newsBonus));
+    setNews(enrichedNews);
     setRating(ratingRes);
     setLoading(false);
+
+    // Arvutame kõigi jälgimisnimekirja aktsiate tehnilise Top 5 pingerea
+    const scanResults = await Promise.all(
+      watchlist.map(async (sym) => {
+        const res = sym === selectedSymbol ? candleRes : await fetchCandles(sym, timeframe);
+        const lastP = res.candles[res.candles.length - 1]?.close || 0;
+        const sig = sym === selectedSymbol ? analyzeStock(res.candles, newsBonus) : analyzeStock(res.candles);
+        return { symbol: sym, price: lastP, signal: sig };
+      })
+    );
+    setTopPicks(scanResults.sort((a, b) => b.signal.score - a.signal.score).slice(0, 5));
   };
 
-  useEffect(() => { loadAllData(); }, [selectedSymbol, timeframe]);
+  useEffect(() => { loadAllData(); }, [selectedSymbol, timeframe, watchlist]);
 
   useEffect(() => {
     if (!autoRefresh) return;
@@ -289,6 +315,26 @@ useEffect(() => {
           </main>
 
           <aside className="lg:col-span-3 space-y-6">
+                      <div className="bg-slate-900 border border-slate-800 rounded-xl p-4 space-y-3">
+            <div className="flex items-center justify-between">
+              <span className="text-amber-400 font-semibold text-sm">🔥 Päeva Top 5 (Tehniline)</span>
+              <span className="text-[10px] text-slate-500">Skoor</span>
+            </div>
+            <div className="space-y-1.5">
+              {topPicks.map((p, idx) => (
+                <button key={p.symbol} onClick={() => setSelectedSymbol(p.symbol)} className="w-full flex items-center justify-between bg-slate-950 hover:bg-slate-800 px-3 py-2 rounded-lg border border-slate-800 text-xs transition">
+                  <div className="flex items-center gap-2">
+                    <span className="text-slate-500 font-mono">#{idx + 1}</span>
+                    <span className="font-bold text-white">{p.symbol}</span>
+                    <span className="text-slate-400">${p.price.toFixed(2)}</span>
+                  </div>
+                  <span className={`font-bold px-2 py-0.5 rounded ${p.signal.score >= 65 ? 'bg-emerald-500/20 text-emerald-400' : 'bg-slate-800 text-slate-300'}`}>
+                    {p.signal.score}%
+                  </span>
+                </button>
+              ))}
+            </div>
+          </div>
             <div className="bg-slate-900 border border-slate-800 rounded-xl p-4 space-y-3">
               <div className="flex items-center gap-2 text-amber-400 font-semibold text-sm">
                 <Award className="w-4 h-4" />
@@ -310,15 +356,29 @@ useEffect(() => {
                 <span>Värsked Uudised ({selectedSymbol})</span>
               </div>
               <div className="space-y-2.5">
-                {news.map((item) => (
-                  <a key={item.id} href={item.url} target="_blank" rel="noreferrer" className="block bg-slate-950 hover:bg-slate-800/80 p-3 rounded-lg border border-slate-800 transition">
-                    <p className="text-xs font-medium text-slate-200 line-clamp-2">{item.headline}</p>
-                    <div className="flex items-center justify-between mt-1.5 text-[11px] text-slate-500">
-                      <span>{item.source}</span>
+                             {news.map((item) => {
+                const style =
+                  item.sentiment === 'positive'
+                    ? 'border-emerald-500/40 bg-emerald-950/20'
+                    : item.sentiment === 'negative'
+                    ? 'border-rose-500/40 bg-rose-950/20'
+                    : 'border-amber-500/30 bg-amber-950/10';
+                const timeStr = new Date(item.datetime * 1000).toLocaleString('et-EE', {
+                  day: '2-digit',
+                  month: '2-digit',
+                  hour: '2-digit',
+                  minute: '2-digit',
+                });
+                return (
+                  <a key={item.id} href={item.url} target="_blank" rel="noreferrer" className={`block p-3 rounded-lg border transition hover:brightness-110 ${style}`}>
+                    <p className="text-xs font-medium text-slate-100 line-clamp-2">{item.translatedHeadline || item.headline}</p>
+                    <div className="flex items-center justify-between mt-1.5 text-[11px] text-slate-400">
+                      <span>{item.source} • {timeStr}</span>
                       <ExternalLink className="w-3 h-3" />
                     </div>
                   </a>
-                ))}
+                );
+              })}
               </div>
             </div>
           </aside>
