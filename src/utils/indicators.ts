@@ -202,14 +202,21 @@ export function analyzeStock(candles: Candle[], newsBonus = 0): TradeSignal {
     reasons.push('Puudub tugev roheline kinnitusküünal');
   }
 
-  if (rsi >= 40 && rsi <= 65) {
+    const prevRsi = calculateRSI(closes.slice(0, -1), 14);
+  const rsiRising = rsi > prevRsi;
+
+  if (rsi >= 45 && rsi <= 65 && rsiRising) {
     score += 15;
-    reasons.push(`RSI (${rsi.toFixed(1)}) on heas tsoonis — ruumi +0.35% liikumiseks`);
-  } else if (rsi > 65) {
+    reasons.push(`HOOG: RSI (${rsi.toFixed(1)}) on heas tsoonis (45–65) ja tõuseb`);
+  } else if (rsi > 70) {
+    score -= 15;
     reasons.push(`HOIATUS: RSI (${rsi.toFixed(1)}) on üle ostetud — oota tagasitõmmet!`);
+  } else if (!rsiRising && rsi < 50) {
+    score -= 10;
+    reasons.push(`HOIATUS: RSI (${rsi.toFixed(1)}) langeb — hoog on alla`);
   }
 
-    const volRatio = avgVol > 0 ? currCandle.volume / avgVol : 1;
+  const volRatio = avgVol > 0 ? currCandle.volume / avgVol : 1;
 
   if (price >= ema200) {
     score += 10;
@@ -220,10 +227,11 @@ export function analyzeStock(candles: Candle[], newsBonus = 0): TradeSignal {
   }
 
   if (volRatio >= 1.2) {
-    score += 10;
-    reasons.push(`MAHT: Kauplemismaht on ${volRatio.toFixed(1)}x üle keskmise`);
-  } else if (volRatio < 0.75) {
-    reasons.push(`HOIATUS: Nõrk kauplemismaht (${volRatio.toFixed(1)}x keskmisest)`);
+    score += 15;
+    reasons.push(`MAHT: Tugev kauplemismaht (${volRatio.toFixed(1)}x üle keskmise)`);
+  } else if (volRatio < 0.8) {
+    score -= rsi > 70 ? 30 : 15;
+    reasons.push(`HOIATUS: Nõrk kauplemismaht (${volRatio.toFixed(1)}x keskmisest) — võltsliikumise oht`);
   }
 
   if (macdHist > 0) score += 5;
@@ -234,13 +242,12 @@ export function analyzeStock(candles: Candle[], newsBonus = 0): TradeSignal {
 
   score = Math.max(0, Math.min(100, score));
 
-  let action: TradeSignal['action'] = 'OOTA / NEUTRAALNE';
+   let action: TradeSignal['action'] = 'OOTA / NEUTRAALNE';
   if (!aboveVwap && ema9 < ema21) action = 'MÜÜGISIGNAAL';
   else if (!aboveVwap || price < ema200) action = 'OOTA (ALLA VWAP)';
-  else if (rsi > 65 || volRatio < 0.75 || (!greenCandle && !pattern)) action = 'OOTA / NEUTRAALNE';
-  else if (score >= 80) action = 'TUGEV OST';
+  else if (rsi > 68 || !rsiRising || volRatio < 1.0 || (!greenCandle && !pattern)) action = 'OOTA / NEUTRAALNE';
+  else if (score >= 80 && volRatio >= 1.2) action = 'TUGEV OST';
   else if (score >= 65 && ema9 > ema21) action = 'OSTU SEADISTUS';
-
   const idealEntry = rsi > 65 ? Number(ema9.toFixed(2)) : price;
   const stopLoss = Number((idealEntry * 0.9975).toFixed(2));
   const takeProfit = Number((idealEntry * 1.0035).toFixed(2));
