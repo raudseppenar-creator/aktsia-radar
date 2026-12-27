@@ -3,6 +3,7 @@ import { createChart, ColorType, IChartApi, LineStyle } from 'lightweight-charts
 import { Plus, Trash2, RefreshCw, Newspaper, Activity, Award, ExternalLink } from 'lucide-react';
 import { analyzeStock, calculateEMA, calculateVWAP, Candle, TradeSignal } from './utils/indicators';
 import { AnalystRating, detectNewsSentiment, fetchAnalystRatings, fetchCandles, fetchCompanyNews, NewsItem, searchSymbols, SymbolSearchResult, translateToEstonian } from './services/marketApi';
+import StockChart from './components/StockChart';
 
 const DEFAULT_WATCHLIST = ['NVDA', 'AAPL', 'TSLA', 'MSFT', 'AMD', 'SPY'];
 
@@ -33,9 +34,6 @@ useEffect(() => {
   const [isLive, setIsLive] = useState<boolean>(false);
   const [loading, setLoading] = useState<boolean>(false);
   const [autoRefresh, setAutoRefresh] = useState<boolean>(true);
-
-  const chartContainerRef = useRef<HTMLDivElement | null>(null);
-  const chartRef = useRef<IChartApi | null>(null);
 
   useEffect(() => {
     localStorage.setItem('aktsia_watchlist', JSON.stringify(watchlist));
@@ -89,62 +87,6 @@ useEffect(() => {
     const interval = setInterval(() => loadAllData(), 15000);
     return () => clearInterval(interval);
   }, [autoRefresh, selectedSymbol, timeframe]);
-
-  useEffect(() => {
-    if (!chartContainerRef.current || candles.length === 0) return;
-    if (chartRef.current) chartRef.current.remove();
-
-    const chart = createChart(chartContainerRef.current, {
-      layout: { background: { type: ColorType.Solid, color: '#0f172a' }, textColor: '#94a3b8' },
-      grid: { vertLines: { color: '#1e293b' }, horzLines: { color: '#1e293b' } },
-      width: chartContainerRef.current.clientWidth,
-      height: 380,
-      timeScale: { timeVisible: true, secondsVisible: false },
-    });
-
-    const candleSeries = chart.addCandlestickSeries({
-      upColor: '#10b981', downColor: '#ef4444', borderVisible: false, wickUpColor: '#10b981', wickDownColor: '#ef4444',
-    });
-    candleSeries.setData(candles.map((c) => ({ time: c.time as any, open: c.open, high: c.high, low: c.low, close: c.close })));
-
-    const volumeSeries = chart.addHistogramSeries({
-      priceFormat: { type: 'volume' },
-      priceScaleId: '',
-    });
-    volumeSeries.priceScale().applyOptions({ scaleMargins: { top: 0.82, bottom: 0 } });
-    volumeSeries.setData(candles.map((c) => ({
-      time: c.time as any,
-      value: c.volume,
-      color: c.close >= c.open ? 'rgba(16, 185, 129, 0.35)' : 'rgba(239, 68, 68, 0.35)',
-    })));
-
-    const closes = candles.map((c) => c.close);
-    const ema9Values = calculateEMA(closes, 9);
-    const ema21Values = calculateEMA(closes, 21);
-    const ema200Values = calculateEMA(closes, 200);
-    const vwapValues = calculateVWAP(candles);
-
-    const ema9Series = chart.addLineSeries({ color: '#a855f7', lineWidth: 2, title: 'EMA 9' });
-    const ema21Series = chart.addLineSeries({ color: '#f59e0b', lineWidth: 2, title: 'EMA 21' });
-    const ema200Series = chart.addLineSeries({ color: '#e2e8f0', lineWidth: 2, title: 'EMA 200' });
-    const vwapSeries = chart.addLineSeries({ color: '#38bdf8', lineWidth: 2, lineStyle: LineStyle.Dashed, title: 'VWAP' });
-
-    ema9Series.setData(candles.map((c, i) => ({ time: c.time as any, value: ema9Values[i] })).filter((d) => d.value !== null) as any);
-    ema21Series.setData(candles.map((c, i) => ({ time: c.time as any, value: ema21Values[i] })).filter((d) => d.value !== null) as any);
-    ema200Series.setData(candles.map((c, i) => ({ time: c.time as any, value: ema200Values[i] })).filter((d) => d.value !== null) as any);
-    vwapSeries.setData(candles.map((c, i) => ({ time: c.time as any, value: vwapValues[i] })) as any);
-
-    chart.timeScale().fitContent();
-    chartRef.current = chart;
-
-    const handleResize = () => {
-      if (chartContainerRef.current && chartRef.current) {
-        chartRef.current.applyOptions({ width: chartContainerRef.current.clientWidth });
-      }
-    };
-    window.addEventListener('resize', handleResize);
-    return () => { window.removeEventListener('resize', handleResize); chart.remove(); chartRef.current = null; };
-  }, [candles]);
 
   const handleAddSymbol = (e: React.FormEvent) => {
     e.preventDefault();
@@ -266,7 +208,7 @@ useEffect(() => {
                 <span className="text-slate-400">RSI: {signal?.rsi.toFixed(1)}</span>
               </div>
 
-              <div ref={chartContainerRef} className="w-full rounded-lg overflow-hidden border border-slate-800" />
+             <StockChart candles={candles} signal={signal} symbol={selectedSymbol} />
             </div>
 
             {signal && (
