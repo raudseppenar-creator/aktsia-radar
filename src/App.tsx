@@ -1,7 +1,6 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { createChart, ColorType, IChartApi, LineStyle } from 'lightweight-charts';
+import React, { useEffect, useState } from 'react';
 import { Plus, Trash2, RefreshCw, Newspaper, Activity, Award, ExternalLink } from 'lucide-react';
-import { analyzeStock, calculateEMA, calculateVWAP, Candle, TradeSignal } from './utils/indicators';
+import { analyzeStock, Candle, TradeSignal } from './utils/indicators';
 import { AnalystRating, detectNewsSentiment, fetchAnalystRatings, fetchCandles, fetchCompanyNews, NewsItem, searchSymbols, SymbolSearchResult, translateToEstonian } from './services/marketApi';
 import StockChart from './components/StockChart';
 
