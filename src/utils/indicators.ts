@@ -135,7 +135,7 @@ export interface TradeSignal {
   reasons: string[];
 }
 
-export function analyzeStock(candles: Candle[]): TradeSignal {
+export function analyzeStock(candles: Candle[], newsBonus = 0): TradeSignal {
   const closes = candles.map((c) => c.close);
   const volumes = candles.map((c) => c.volume);
   const ema9Arr = calculateEMA(closes, 9);
@@ -209,20 +209,36 @@ export function analyzeStock(candles: Candle[]): TradeSignal {
     reasons.push(`HOIATUS: RSI (${rsi.toFixed(1)}) on üle ostetud — oota tagasitõmmet!`);
   }
 
-  if (macdHist > 0 && highVol) {
+    const volRatio = avgVol > 0 ? currCandle.volume / avgVol : 1;
+
+  if (price >= ema200) {
     score += 10;
-    reasons.push('MACD positiivne + tugev kauplemismaht kinnitavad');
-  } else if (macdHist > 0 || highVol) {
-    score += 5;
+    reasons.push(`TREND: Hind on ÜLE EMA 200 ($${ema200.toFixed(2)})`);
+  } else {
+    score -= 10;
+    reasons.push(`HOIATUS: Hind on ALLPOOL EMA 200 ($${ema200.toFixed(2)}) — langustrend`);
   }
 
-  score = Math.min(100, score);
+  if (volRatio >= 1.2) {
+    score += 10;
+    reasons.push(`MAHT: Kauplemismaht on ${volRatio.toFixed(1)}x üle keskmise`);
+  } else if (volRatio < 0.75) {
+    reasons.push(`HOIATUS: Nõrk kauplemismaht (${volRatio.toFixed(1)}x keskmisest)`);
+  }
+
+  if (macdHist > 0) score += 5;
+  if (newsBonus !== 0) {
+    score += newsBonus;
+    reasons.push(newsBonus > 0 ? `UUDISED: Positiivne uudisvoog (+${newsBonus} p)` : `HOIATUS: Negatiivsed uudised (${newsBonus} p)`);
+  }
+
+  score = Math.max(0, Math.min(100, score));
 
   let action: TradeSignal['action'] = 'OOTA / NEUTRAALNE';
   if (!aboveVwap && ema9 < ema21) action = 'MÜÜGISIGNAAL';
-  else if (!aboveVwap) action = 'OOTA (ALLA VWAP)';
-  else if (rsi > 65 || (!greenCandle && !pattern)) action = 'OOTA / NEUTRAALNE';
-  else if (score >= 80 && (pattern || greenCandle)) action = 'TUGEV OST';
+  else if (!aboveVwap || price < ema200) action = 'OOTA (ALLA VWAP)';
+  else if (rsi > 65 || volRatio < 0.75 || (!greenCandle && !pattern)) action = 'OOTA / NEUTRAALNE';
+  else if (score >= 80) action = 'TUGEV OST';
   else if (score >= 65 && ema9 > ema21) action = 'OSTU SEADISTUS';
 
   const idealEntry = rsi > 65 ? Number(ema9.toFixed(2)) : price;
