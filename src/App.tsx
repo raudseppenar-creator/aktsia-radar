@@ -81,7 +81,6 @@ useEffect(() => {
 
   useEffect(() => { loadAllData(); }, [selectedSymbol, timeframe, watchlist]);
 
-  useEffect(() => {
      useEffect(() => {
     if (!autoRefresh) { setCountdown(15); return; }
     const timer = setInterval(() => {
