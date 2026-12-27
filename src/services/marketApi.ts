@@ -167,7 +167,7 @@ export async function searchSymbols(query: string): Promise<SymbolSearchResult[]
   if (!FINNHUB_KEY || query.trim().length < 1) return [];
   try {
     const res = await fetch(
-      `https://finnhub.io{encodeURIComponent(query.trim())}&token=${FINNHUB_KEY}`
+           `${['https:/', 'finnhub.io', 'api', 'v1', 'search'].join('/')}?q=${encodeURIComponent(query.trim())}&token=${FINNHUB_KEY}`
     );
     const data = await res.json();
     if (!Array.isArray(data.result)) return [];
