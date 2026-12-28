@@ -145,6 +145,8 @@ export function analyzeStock(candles: Candle[], newsBonus = 0): TradeSignal {
   const price = liveBar.close;
   const ema9 = calculateEMA(closes, 9)[last] || price;
   const ema21 = calculateEMA(closes, 21)[last] || price;
+  const prevEma9 = calculateEMA(closes, 9)[closedIdx] || ema9;
+const prevEma21 = calculateEMA(closes, 21)[closedIdx] || ema21;
   const ema200 = calculateEMA(closes, 200)[last] || price;
   const vwap = calculateVWAP(candles)[last] || price;
   const rsi = calculateRSI(closes, 14);
@@ -160,11 +162,20 @@ export function analyzeStock(candles: Candle[], newsBonus = 0): TradeSignal {
   const pullback = closedBar.low <= ema9 * 1.0015 && closedBar.close > ema9;
   let crossEvent = pattern ? pattern.name : 'Ootan ostuküünla mustrit';
     const greenClose = closedBar.close > closedBar.open;
-  if (pullback && ema9 > ema21 && (greenClose || pattern)) {
+   if (prevEma9 <= prevEma21 && ema9 > ema21) {
+    crossEvent = 'EMA KULDNE RISTUMINE (9 > 21)';
+    score += 25; reasons.push('KULDNE RISTUMINE: EMA 9 murdis alt üle EMA 21');
+  } else if (pullback && ema9 > ema21 && ema9 >= prevEma9 && (greenClose || pattern)) {
     crossEvent = pattern ? `EMA 9 PÕRGE: ${pattern.name}` : 'TAGASITÕMBE PÕRGE (EMA 9)';
-    score += 25; reasons.push('IDEAALNE KOHT: Sulgunud küünal põrkas EMA 9 pealt üles');
-  } else if (ema9 > ema21) { score += 15; reasons.push('EMA 9 on ülevalpool EMA 21'); }
-  else { crossEvent = 'LANGUSTREND (EMA 9 < 21)'; reasons.push('HOIATUS: EMA 9 on allpool EMA 21'); }
+    score += 25; reasons.push('IDEAALNE KOHT: Sulgunud küünal põrkas tõusvalt EMA 9-lt üles');
+  } else if (ema9 > ema21 && ema9 >= prevEma9) {
+    score += 15; reasons.push('EMA 9 on ülevalpool EMA 21 ja tõuseb');
+  } else if (ema9 > ema21 && ema9 < prevEma9) {
+    reasons.push('HOIATUS: EMA 9 kaardub allapoole — hoog raugemas');
+  } else {
+    crossEvent = 'LANGUSTREND (EMA 9 < 21)';
+    reasons.push('HOIATUS: EMA 9 on allpool EMA 21');
+  }
   if (pattern) { score += pattern.strength; reasons.push(`KÜÜNLAMUSTER: ${pattern.name}`); }
   else if (greenClose) { score += 15; reasons.push('Sulgunud roheline tõusuküünal'); }
   else { reasons.push('HOIATUS: Puudub sulgunud roheline kinnitusküünal'); }
