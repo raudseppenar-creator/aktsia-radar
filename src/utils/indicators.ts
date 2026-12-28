@@ -180,7 +180,9 @@ export function analyzeStock(candles: Candle[], newsBonus = 0): TradeSignal {
   if (macdHist > 0) score += 5;
   if (newsBonus !== 0) { score += newsBonus; reasons.push(newsBonus > 0 ? `UUDISED: Positiivne (+${newsBonus} p)` : `HOIATUS: Negatiivsed uudised (${newsBonus} p)`); }
     score = Math.max(0, Math.min(100, score));
-  const hasBlocker = reasons.some((r) => r.startsWith('HOIATUS') || r.startsWith('STOPP'));
+ const isLiveFalling = liveBar.close < liveBar.open || rsi < prevRsi;
+if (isLiveFalling) reasons.push('HOIATUS: Käimasolev küünal langeb — ootan stabiliseerumist');
+const hasBlocker = reasons.some((r) => r.startsWith('HOIATUS') || r.startsWith('STOPP'));
   let action: TradeSignal['action'] = 'OOTA / NEUTRAALNE';
   if (price < vwap && ema9 < ema21) action = 'MÜÜGISIGNAAL';
   else if (price < vwap || price < ema200) action = 'OOTA (ALLA VWAP)';
