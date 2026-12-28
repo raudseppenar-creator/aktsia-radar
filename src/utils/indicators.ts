@@ -138,133 +138,55 @@ export interface TradeSignal {
 export function analyzeStock(candles: Candle[], newsBonus = 0): TradeSignal {
   const closes = candles.map((c) => c.close);
   const volumes = candles.map((c) => c.volume);
-  const ema9Arr = calculateEMA(closes, 9);
-  const ema21Arr = calculateEMA(closes, 21);
-  const ema200Arr = calculateEMA(closes, 200);
-  const vwapArr = calculateVWAP(candles);
-  const { histogram: macdHist } = calculateMACD(closes);
-
   const last = candles.length - 1;
-  const prev = Math.max(0, last - 1);
-  const currCandle = candles[last];
-  const prevCandle = candles[prev];
-
-  const price = currCandle.close;
-  const ema9 = ema9Arr[last] || price;
-  const ema21 = ema21Arr[last] || price;
-  const ema200 = ema200Arr[last] || price;
-  const vwap = vwapArr[last] || price;
+  const closedIdx = Math.max(0, last - 1);
+  const liveBar = candles[last];
+  const closedBar = candles[closedIdx];
+  const price = liveBar.close;
+  const ema9 = calculateEMA(closes, 9)[last] || price;
+  const ema21 = calculateEMA(closes, 21)[last] || price;
+  const ema200 = calculateEMA(closes, 200)[last] || price;
+  const vwap = calculateVWAP(candles)[last] || price;
   const rsi = calculateRSI(closes, 14);
-
-  const avgVol = volumes.slice(-21, -1).reduce((a, b) => a + b, 0) / Math.max(1, volumes.slice(-21, -1).length);
-  const highVol = currCandle.volume > avgVol;
-  const aboveVwap = price >= vwap;
-
-  const greenCandle = currCandle.close > currCandle.open && currCandle.close > prevCandle.close;
-  const pattern = detectBullishPattern(candles);
-  const pullbackTouch = currCandle.low <= ema9 * 1.0015 && currCandle.close > ema9;
-
+  const prevRsi = calculateRSI(closes.slice(0, -1), 14);
+  const avgVol = volumes.slice(-22, -2).reduce((a, b) => a + b, 0) / 20 || 1;
+  const volRatio = closedBar.volume / avgVol;
+  const pattern = detectBullishPattern(candles.slice(0, -1));
+  const { histogram: macdHist } = calculateMACD(closes);
   let score = 0;
   const reasons: string[] = [];
-
-  if (aboveVwap) {
-    score += 25;
-    reasons.push(`Hind ($${price.toFixed(2)}) on ÜLE VWAP-i ($${vwap.toFixed(2)})`);
-  } else {
-    reasons.push(`STOPP: Hind on ALLA VWAP-i ($${vwap.toFixed(2)}) — ei osta`);
-  }
-
+  if (price >= vwap) { score += 25; reasons.push(`Hind ($${price.toFixed(2)}) on ÜLE VWAP-i ($${vwap.toFixed(2)})`); }
+  else { reasons.push(`STOPP: Hind on ALLA VWAP-i ($${vwap.toFixed(2)})`); }
+  const pullback = closedBar.low <= ema9 * 1.0015 && closedBar.close > ema9;
   let crossEvent = pattern ? pattern.name : 'Ootan ostuküünla mustrit';
-
-  if ((ema9Arr[prev] || price) <= (ema21Arr[prev] || price) && ema9 > ema21) {
-    crossEvent = pattern ? `KULDRISTUMINE + ${pattern.name}` : 'KULDRISTUMINE (EMA 9 > 21)';
-    score += 25;
-    reasons.push('VÄRSKE RISTUMINE: EMA 9 ületas EMA 21');
-  } else if (pullbackTouch && ema9 > ema21 && (greenCandle || pattern)) {
+    const greenClose = closedBar.close > closedBar.open;
+  if (pullback && ema9 > ema21 && (greenClose || pattern)) {
     crossEvent = pattern ? `EMA 9 PÕRGE: ${pattern.name}` : 'TAGASITÕMBE PÕRGE (EMA 9)';
-    score += 25;
-    reasons.push('IDEAALNE KOHT: Hind põrkas EMA 9 pealt üles');
-  } else if (ema9 > ema21) {
-    score += 15;
-    reasons.push('EMA 9 on ülevalpool EMA 21');
-  } else {
-    crossEvent = 'LANGUSTREND (EMA 9 < 21)';
-    reasons.push('EMA 9 on allpool EMA 21');
-  }
+    score += 25; reasons.push('IDEAALNE KOHT: Sulgunud küünal põrkas EMA 9 pealt üles');
+  } else if (ema9 > ema21) { score += 15; reasons.push('EMA 9 on ülevalpool EMA 21'); }
+  else { crossEvent = 'LANGUSTREND (EMA 9 < 21)'; reasons.push('HOIATUS: EMA 9 on allpool EMA 21'); }
+  if (pattern) { score += pattern.strength; reasons.push(`KÜÜNLAMUSTER: ${pattern.name}`); }
+  else if (greenClose) { score += 15; reasons.push('Sulgunud roheline tõusuküünal'); }
+  else { reasons.push('HOIATUS: Puudub sulgunud roheline kinnitusküünal'); }
+  if (rsi >= 50 && rsi <= 68 && rsi > prevRsi) { score += 15; reasons.push(`HOOG: RSI (${rsi.toFixed(1)}) on tugevas tsoonis (50–68) ja tõuseb`); }
+  else if (rsi > 68) { score -= 15; reasons.push(`HOIATUS: RSI (${rsi.toFixed(1)}) on liiga kõrgel (>68)`); }
+  else if (rsi < 50) { score -= 10; reasons.push(`HOIATUS: RSI (${rsi.toFixed(1)}) on alla 50 — ostjate hoog nõrk`); }
+    if (price >= ema200) { score += 10; reasons.push(`TREND: Hind on ÜLE EMA 200 ($${ema200.toFixed(2)})`); }
+  else { score -= 10; reasons.push(`HOIATUS: Hind on ALLPOOL EMA 200 ($${ema200.toFixed(2)})`); }
 
-  if (pattern) {
-    score += pattern.strength;
-    reasons.push(`KÜÜNLAMUSTER: ${pattern.name}`);
-  } else if (greenCandle) {
-    score += 15;
-    reasons.push('Roheline tõusev küünal sulgus üle eelmise');
-  } else {
-    reasons.push('Puudub tugev roheline kinnitusküünal');
-  }
-
-    const prevRsi = calculateRSI(closes.slice(0, -1), 14);
-  const rsiRising = rsi > prevRsi;
-
-  if (rsi >= 45 && rsi <= 65 && rsiRising) {
-    score += 15;
-    reasons.push(`HOOG: RSI (${rsi.toFixed(1)}) on heas tsoonis (45–65) ja tõuseb`);
-  } else if (rsi > 70) {
-    score -= 15;
-    reasons.push(`HOIATUS: RSI (${rsi.toFixed(1)}) on üle ostetud — oota tagasitõmmet!`);
-  } else if (!rsiRising && rsi < 50) {
-    score -= 10;
-    reasons.push(`HOIATUS: RSI (${rsi.toFixed(1)}) langeb — hoog on alla`);
-  }
-
-  const volRatio = avgVol > 0 ? currCandle.volume / avgVol : 1;
-
-  if (price >= ema200) {
-    score += 10;
-    reasons.push(`TREND: Hind on ÜLE EMA 200 ($${ema200.toFixed(2)})`);
-  } else {
-    score -= 10;
-    reasons.push(`HOIATUS: Hind on ALLPOOL EMA 200 ($${ema200.toFixed(2)}) — langustrend`);
-  }
-
-  if (volRatio >= 1.2) {
-    score += 15;
-    reasons.push(`MAHT: Tugev kauplemismaht (${volRatio.toFixed(1)}x üle keskmise)`);
-  } else if (volRatio < 0.8) {
-    score -= rsi > 70 ? 30 : 15;
-    reasons.push(`HOIATUS: Nõrk kauplemismaht (${volRatio.toFixed(1)}x keskmisest) — võltsliikumise oht`);
-  }
+  if (volRatio >= 1.2) { score += 15; reasons.push(`MAHT: Tugev kauplemismaht (${volRatio.toFixed(1)}x üle keskmise)`); }
+  else if (volRatio < 1.0) { score -= 15; reasons.push(`HOIATUS: Nõrk kauplemismaht (${volRatio.toFixed(1)}x keskmisest)`); }
 
   if (macdHist > 0) score += 5;
-  if (newsBonus !== 0) {
-    score += newsBonus;
-    reasons.push(newsBonus > 0 ? `UUDISED: Positiivne uudisvoog (+${newsBonus} p)` : `HOIATUS: Negatiivsed uudised (${newsBonus} p)`);
-  }
+  if (newsBonus !== 0) { score += newsBonus; reasons.push(newsBonus > 0 ? `UUDISED: Positiivne (+${newsBonus} p)` : `HOIATUS: Negatiivsed uudised (${newsBonus} p)`); }
+    score = Math.max(0, Math.min(100, score));
+  const hasBlocker = reasons.some((r) => r.startsWith('HOIATUS') || r.startsWith('STOPP'));
+  let action: TradeSignal['action'] = 'OOTA / NEUTRAALNE';
+  if (price < vwap && ema9 < ema21) action = 'MÜÜGISIGNAAL';
+  else if (price < vwap || price < ema200) action = 'OOTA (ALLA VWAP)';
+  else if (!hasBlocker && score >= 80) action = 'TUGEV OST';
+  else if (!hasBlocker && score >= 65) action = 'OSTU SEADISTUS';
 
-  score = Math.max(0, Math.min(100, score));
-
-   let action: TradeSignal['action'] = 'OOTA / NEUTRAALNE';
-  if (!aboveVwap && ema9 < ema21) action = 'MÜÜGISIGNAAL';
-  else if (!aboveVwap || price < ema200) action = 'OOTA (ALLA VWAP)';
-  else if (rsi > 68 || !rsiRising || volRatio < 1.0 || (!greenCandle && !pattern)) action = 'OOTA / NEUTRAALNE';
-  else if (score >= 80 && volRatio >= 1.2) action = 'TUGEV OST';
-  else if (score >= 65 && ema9 > ema21) action = 'OSTU SEADISTUS';
-  const idealEntry = rsi > 65 ? Number(ema9.toFixed(2)) : price;
-  const stopLoss = Number((idealEntry * 0.9975).toFixed(2));
-  const takeProfit = Number((idealEntry * 1.0035).toFixed(2));
-
-  return {
-    score,
-    action,
-    crossEvent,
-    ema9,
-    ema21,
-    ema200,
-    vwap,
-    macdHist,
-    rsi,
-    entryPrice: idealEntry,
-    stopLoss,
-    takeProfit,
-    reasons,
-  };
+  const entryPrice = Number((rsi > 65 ? ema9 : price).toFixed(2));
+  return { score, action, crossEvent, ema9, ema21, ema200, vwap, macdHist, rsi, entryPrice, stopLoss: Number((entryPrice * 0.9975).toFixed(2)), takeProfit: Number((entryPrice * 1.0035).toFixed(2)), reasons };
 }
