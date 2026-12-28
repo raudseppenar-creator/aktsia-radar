@@ -171,6 +171,7 @@ export function analyzeStock(candles: Candle[], newsBonus = 0): TradeSignal {
   if (rsi >= 50 && rsi <= 68 && rsi > prevRsi) { score += 15; reasons.push(`HOOG: RSI (${rsi.toFixed(1)}) on tugevas tsoonis (50–68) ja tõuseb`); }
   else if (rsi > 68) { score -= 15; reasons.push(`HOIATUS: RSI (${rsi.toFixed(1)}) on liiga kõrgel (>68)`); }
   else if (rsi < 50) { score -= 10; reasons.push(`HOIATUS: RSI (${rsi.toFixed(1)}) on alla 50 — ostjate hoog nõrk`); }
+    else if (rsi <= prevRsi) { score -= 10; reasons.push(`HOIATUS: RSI (${rsi.toFixed(1)}) langeb — ootan pööret üles`); }
     if (price >= ema200) { score += 10; reasons.push(`TREND: Hind on ÜLE EMA 200 ($${ema200.toFixed(2)})`); }
   else { score -= 10; reasons.push(`HOIATUS: Hind on ALLPOOL EMA 200 ($${ema200.toFixed(2)})`); }
 
