@@ -66,7 +66,7 @@ export async function fetchCandles(symbol: string, timeframe: string): Promise<{
     };
     const alpacaTf = tfMap[timeframe] || '5Min';
     const start = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString();
-    const url = `${['https:/', 'data.alpaca.markets/v2/stocks'].join('/')}/${symbol}/bars?timeframe=${alpacaTf}&start=${start}&limit=250&feed=iex`;
+   const url = `${['https:/', 'data.alpaca.markets/v2/stocks'].join('/')}/${symbol}/bars?timeframe=${alpacaTf}&start=${start}&limit=250&sort=desc&feed=iex`;
 
     const res = await fetch(url, {
       headers: {
@@ -82,14 +82,14 @@ export async function fetchCandles(symbol: string, timeframe: string): Promise<{
       return { candles: generateMockCandles(symbol), isLive: false };
     }
 
-    const candles: Candle[] = data.bars.map((b: any) => ({
-      time: Math.floor(new Date(b.t).getTime() / 1000),
-      open: b.o,
-      high: b.h,
-      low: b.l,
-      close: b.c,
-      volume: b.v,
-    }));
+   const candles: Candle[] = data.bars.reverse().map((b: any) => ({
+  time: Math.floor(new Date(b.t).getTime() / 1000) + 7200,
+  open: b.o,
+  high: b.h,
+  low: b.l,
+  close: b.c,
+  volume: b.v,
+}));
 
     return { candles, isLive: true };
   } catch {
